@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Wasaf Abbasi" }]
-dependencies = ["PyYAML==6.0.3"]
+dependencies = ["pyyaml==6.0.4"]
 
 [project.urls]
 Homepage = "https://github.com/Abbasi26/specfreeze"
