@@ -12,6 +12,12 @@ license = { text = "MIT" }
 authors = [{ name = "Wasaf Abbasi" }]
 dependencies = ["PyYAML==6.0.3"]
 
+[project.urls]
+Homepage = "https://github.com/Abbasi26/specfreeze"
+Documentation = "https://github.com/Abbasi26/specfreeze#readme"
+Issues = "https://github.com/Abbasi26/specfreeze/issues"
+Changelog = "https://github.com/Abbasi26/specfreeze/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 dev = ["pytest==9.2.0"]
 
