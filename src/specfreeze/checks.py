@@ -30,6 +30,7 @@ class Params:
     kwonly_required: tuple[str, ...]
     vararg: bool
     kwarg: bool
+    posonly: int = 0
 
 
 @dataclass
@@ -216,10 +217,25 @@ def call_violation_details(source: str, signatures: dict[str, str]) -> list[tupl
         keywords = [kw.arg for kw in node.keywords if kw.arg]
         if positional > len(params.pos) and not params.vararg:
             problems.append(f"{positional} positional arguments, signature allows {len(params.pos)}")
+        positionally_bound = set(params.pos[:positional])
+        positional_only = set(params.pos[:params.posonly])
+        keywordable = set(params.pos[params.posonly:]) | set(params.kwonly)
+        seen_keywords: set[str] = set()
         for keyword in keywords:
-            if keyword not in params.pos and keyword not in params.kwonly and not params.kwarg:
+            if keyword in seen_keywords:
+                problems.append(f"repeated keyword `{keyword}`")
+                continue
+            seen_keywords.add(keyword)
+            if keyword in positional_only:
+                if not params.kwarg:
+                    problems.append(f"positional-only parameter `{keyword}` passed by keyword")
+            elif keyword in positionally_bound:
+                problems.append(f"multiple values for parameter `{keyword}`")
+            elif keyword not in keywordable and not params.kwarg:
                 problems.append(f"unknown keyword `{keyword}`")
-        covered = set(params.pos[:positional]) | set(keywords)
+        # A positional-only parameter name may go into **kwargs, but that
+        # keyword never supplies the positional-only parameter itself.
+        covered = positionally_bound | (seen_keywords & keywordable)
         missing = [name for name in list(params.pos[: params.required]) + list(params.kwonly_required) if name not in covered]
         if missing:
             problems.append(f"missing required argument(s) {missing}")
@@ -431,6 +447,7 @@ def _params(fn: ast.FunctionDef) -> Params:
         kwonly_required=kwonly_required,
         vararg=args.vararg is not None,
         kwarg=args.kwarg is not None,
+        posonly=len(args.posonlyargs),
     )
 
 
