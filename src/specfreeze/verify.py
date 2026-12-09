@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import tokenize
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -126,7 +127,13 @@ def verify_file(module_path: Path, contract_path: Path) -> VerifyResult:
     module_path = Path(module_path)
     if not module_path.is_file():
         raise ContractError(f"module not found: {module_path}")
-    return verify_source(module_path.read_text(encoding="utf-8"), contract)
+    # Use the same BOM and coding-cookie rules as Python's source reader.
+    try:
+        with tokenize.open(module_path) as source_file:
+            source = source_file.read()
+    except (OSError, SyntaxError, UnicodeError) as exc:
+        raise ContractError(f"cannot read Python source {module_path}: {exc}") from exc
+    return verify_source(source, contract)
 
 
 def render_text(result: VerifyResult, module_path: str) -> str:
