@@ -193,3 +193,38 @@ def test_verify_pair_usage_errors(demo_run, capsys):
     assert "not both" in capsys.readouterr().err
     assert main(["verify", module]) == 2
     assert main(["verify", "--pair", f"{demo_run / 'missing.py'}={demo_run}"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("header", "encoding"),
+    [("# coding: latin-1\n", "latin-1"), ("", "utf-8-sig"), ("", "utf-8")],
+)
+def test_verify_cli_reads_python_source_encoding(demo_run, tmp_path, capsys, header, encoding):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    module = tmp_path / "module.py"
+    module.write_bytes((header + "# example: café\n" + source).encode(encoding))
+    assert main(["verify", str(module), "--contract", str(demo_run), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["ok"] is True and data["problems"] == []
+
+    module.write_bytes((header + "# example: café\n" + source + "\ndef extra():\n    pass\n").encode(encoding))
+    assert main(["verify", str(module), "--contract", str(demo_run), "--json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert [(p["kind"], p["line"]) for p in data["problems"]] == [
+        ("extra_public", (header + "# example: café\n" + source + "\n").count("\n") + 1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [b"# coding: no-such-encoding\n", b"\xef\xbb\xbf# coding: latin-1\n", b"# comment\n\xff"],
+)
+def test_verify_cli_unreadable_source_is_input_error(demo_run, tmp_path, capsys, contents):
+    module = tmp_path / "module.py"
+    module.write_bytes(contents)
+    assert main(["verify", str(module), "--contract", str(demo_run), "--json"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read Python source" in captured.err
+    assert "module.py" in captured.err
+    assert "Traceback" not in captured.err
