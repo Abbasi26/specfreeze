@@ -42,6 +42,7 @@ def test_broken_catalog_json(tmp_path, capsys):
     assert files[0]["ok"] is True
     assert files[1]["ok"] is False
     assert "error" in files[1] and files[1]["error"]
+    assert "duplicate_asks" not in files[1]
 
 
 def test_json_fields(tmp_path, capsys):
@@ -78,6 +79,12 @@ def test_duplicate_ask_text_is_reported(tmp_path, capsys):
     assert main(["catalog", "check", str(path)]) == 0
     out = capsys.readouterr().out
     assert "warning" in out and "ask text(s)" in out and "Is it?" in out
+    assert main(["catalog", "check", str(path), "--json"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    entry = json.loads(captured.out)["files"][0]
+    assert entry["ok"] is True
+    assert entry["duplicate_asks"] == [{"ask": "Is it?", "question_ids": ["q1", "q2"]}]
 
 
 def test_distinct_ask_texts_are_silent(tmp_path, capsys):
@@ -91,3 +98,5 @@ def test_distinct_ask_texts_are_silent(tmp_path, capsys):
     assert main(["catalog", "check", str(path)]) == 0
     out = capsys.readouterr().out
     assert "warning" not in out and "ask text(s)" not in out
+    assert main(["catalog", "check", str(path), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["files"][0]["duplicate_asks"] == []
