@@ -175,7 +175,7 @@ specfreeze catalog check my-catalog.yaml examples/portion/catalog.yaml
 # ok   my-catalog.yaml: general-python-function: 41 questions (choice 11, score 3, yes_no 27), 3 follow-ups, 41 with a conservative default
 ```
 
-`catalog check` exits 1 if any file fails and notes questions without a `conservative` value.
+`catalog check` exits 1 if any file fails and notes questions without a `conservative` value. Add `--json` for editor and CI integrations. Successful entries include a `duplicate_asks` list (possibly empty) with each repeated top-level `ask` text and its `question_ids`. Duplicates are warnings, not failures.
 
 Confidence is whatever the model reports. It is not a calibrated probability. At or above 0.8 is high, at or above the threshold is medium, and below the threshold is low. A low-confidence answer uses the catalog's `conservative` value when one is set. The words `yes` and `no` in a catalog are answer tokens. specfreeze does not treat them as YAML booleans.
 

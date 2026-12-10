@@ -16,17 +16,21 @@ def count_followups(items) -> int:
     return total
 
 
-def duplicate_asks(catalog) -> list[str]:
-    """Return ``ask`` texts that more than one top-level question shares.
-
-    Placeholders such as ``{function}`` are left in place, so two questions
-    that differ only by which function they target still look identical. A
-    repeated template is usually a copy-paste mistake, not a feature.
-    """
-    seen: dict[str, int] = {}
+def _duplicate_ask_details(catalog: Catalog) -> list[dict[str, str | list[str]]]:
+    """Group identical top-level asks by text, keeping question IDs in catalog order."""
+    seen: dict[str, list[str]] = {}
     for question in catalog.questions:
-        seen[question.ask] = seen.get(question.ask, 0) + 1
-    return sorted(text for text, count in seen.items() if count > 1)
+        seen.setdefault(question.ask, []).append(question.id)
+    return [
+        {"ask": text, "question_ids": seen[text]}
+        for text in sorted(seen)
+        if len(seen[text]) > 1
+    ]
+
+
+def duplicate_asks(catalog: Catalog) -> list[str]:
+    """Return repeated top-level ask texts; placeholders remain unexpanded."""
+    return [str(item["ask"]) for item in _duplicate_ask_details(catalog)]
 
 
 def summarize(catalog: Catalog) -> dict:
@@ -51,7 +55,7 @@ def check_catalogs(paths: list[Path]) -> tuple[list[str], int, list[dict]]:
     """Return printable lines, the number of failing files, and a JSON-capable summary per file.
 
     Each summary dict has ``path``, ``ok``, ``name``, ``questions``, ``followups``,
-    ``types``, ``categories``, ``with_conservative`` and ``missing_conservative``.
+    ``types``, ``categories``, ``with_conservative``, ``missing_conservative`` and ``duplicate_asks``.
     A failing file instead carries ``ok: false`` and an ``error`` string.
     """
     lines: list[str] = []
@@ -83,14 +87,14 @@ def check_catalogs(paths: list[Path]) -> tuple[list[str], int, list[dict]]:
                 f"     note: {missing} question(s) have no `conservative` value; "
                 "a low-confidence answer is then used as given"
             )
-        duplicates = duplicate_asks(catalog)
+        duplicates = _duplicate_ask_details(catalog)
         if duplicates:
             lines.append(
                 f"     warning: {len(duplicates)} ask text(s) are used by more than one question; "
                 "a repeated template is usually a copy-paste mistake"
             )
-            for text in duplicates:
-                lines.append(f"       - {text}")
+            for duplicate in duplicates:
+                lines.append(f"       - {duplicate['ask']}")
         summaries.append(
             {
                 "path": str(path),
@@ -102,6 +106,7 @@ def check_catalogs(paths: list[Path]) -> tuple[list[str], int, list[dict]]:
                 "categories": info["categories"],
                 "with_conservative": info["with_conservative"],
                 "missing_conservative": missing,
+                "duplicate_asks": duplicates,
             }
         )
     return lines, failed, summaries
