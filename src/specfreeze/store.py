@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+from specfreeze.atomic import write_text
+
 from specfreeze import __version__
 from specfreeze.errors import PipelineError
 
@@ -59,7 +61,7 @@ class RunStore:
     def write(self, relative: str, text: str) -> Path:
         path = self._path(relative)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+        write_text(path, text)
         return path
 
     def write_json(self, relative: str, data: dict) -> Path:
