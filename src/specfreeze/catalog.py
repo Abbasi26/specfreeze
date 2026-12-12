@@ -205,7 +205,7 @@ def _question(item, source: str, seen: set[str]) -> QuestionTemplate:
     category = str(item.get("category") or "behaviour")
     if not _SLUG.match(category):
         raise CatalogError(f"{source}: question {qid} category must be a slug")
-    options = _options(item.get("options"))
+    options = _options(item.get("options"), location=f"{source}: question {qid}")
     levels = _levels(item.get("levels"))
     if qtype == "choice" and not (2 <= len(options) <= 6):
         raise CatalogError(f"{source}: choice {qid} needs 2 to 6 options")
@@ -255,7 +255,7 @@ def _followup(item, source: str, parent: str, seen: set[str]) -> Followup:
     ask = str(item.get("ask") or "").strip()
     if not ask:
         raise CatalogError(f"{source}: follow-up {parent}.{qid} needs ask")
-    options = _options(item.get("options"))
+    options = _options(item.get("options"), location=f"{source}: follow-up {parent}.{qid}")
     levels = _levels(item.get("levels"))
     if qtype == "choice" and not (2 <= len(options) <= 6):
         raise CatalogError(f"{source}: choice follow-up {parent}.{qid} needs 2 to 6 options")
@@ -304,7 +304,7 @@ def _followup(item, source: str, parent: str, seen: set[str]) -> Followup:
     )
 
 
-def _options(value) -> dict[str, str]:
+def _options(value, *, location: str | None = None) -> dict[str, str]:
     if value is None:
         return {}
     if isinstance(value, list):
@@ -312,6 +312,10 @@ def _options(value) -> dict[str, str]:
         for index, item in enumerate(value):
             label = str(item)
             key = re.sub(r"\W+", "_", label).strip("_").lower()[:40] or f"o{index}"
+            if location is not None and key in out:
+                raise CatalogError(
+                    f"{location} choice labels share option key {key!r}; use a mapping with distinct keys"
+                )
             out[key] = label
         return out
     if isinstance(value, dict):
