@@ -100,3 +100,40 @@ def test_distinct_ask_texts_are_silent(tmp_path, capsys):
     assert "warning" not in out and "ask text(s)" not in out
     assert main(["catalog", "check", str(path), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["files"][0]["duplicate_asks"] == []
+
+
+def test_choice_list_token_collision_is_an_error(tmp_path, capsys):
+    path = tmp_path / "ambiguous.yaml"
+    path.write_text(
+        "version: 1\nname: ambiguous\nquestions:\n"
+        "  - id: q1\n    type: choice\n    ask: Which?\n"
+        "    options: ['Read only', 'Read-only', 'Write']\n",
+        encoding="utf-8",
+    )
+    assert main(["catalog", "check", str(path), "--json"]) == 1
+    entry = json.loads(capsys.readouterr().out)["files"][0]
+    assert entry["ok"] is False
+    assert "question q1" in entry["error"]
+    assert "option key 'read_only'" in entry["error"]
+    assert "mapping with distinct keys" in entry["error"]
+
+
+def test_followup_choice_collision_and_explicit_keys(tmp_path, capsys):
+    path = tmp_path / "follow.yaml"
+    prefix = (
+        "version: 1\nname: follow\nquestions:\n"
+        "  - id: parent\n    type: yes_no\n    ask: Continue?\n"
+        "    followups:\n      - id: child\n        type: choice\n"
+        "        ask: Which?\n        when_answer: yes\n"
+    )
+    path.write_text(prefix + "        options: [o1, '!', Other]\n", encoding="utf-8")
+    assert main(["catalog", "check", str(path)]) == 1
+    output = capsys.readouterr().out
+    assert "follow-up parent.child" in output and "option key 'o1'" in output
+
+    path.write_text(
+        prefix + "        options: {read_a: 'Read only', read_b: 'Read-only', write: Write}\n",
+        encoding="utf-8",
+    )
+    assert main(["catalog", "check", str(path)]) == 0
+    assert "ok   " in capsys.readouterr().out
