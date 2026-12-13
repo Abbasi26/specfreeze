@@ -284,8 +284,37 @@ def dump_contract(contract: dict) -> str:
 
 def load_contract(text: str) -> dict:
     data = json.loads(text)
-    if int(data.get("schema_version") or 0) != 1:
+    if not isinstance(data, dict):
+        raise ContractError("contract must be a JSON object")
+    try:
+        version = int(data.get("schema_version") or 0)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ContractError("contract schema_version must be 1") from exc
+    if version != 1:
         raise ContractError("contract schema_version must be 1")
+    if not isinstance(data.get("module"), str):
+        raise ContractError("contract module must be a string")
+    functions = data.get("functions")
+    if not isinstance(functions, list) or not functions or any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("name"), str)
+        or not isinstance(item.get("signature"), str)
+        for item in functions
+    ):
+        raise ContractError("contract functions must be a non-empty list of objects with name and signature strings")
+    constants = data.get("constants")
+    if constants is not None and (
+        not isinstance(constants, list)
+        or any(
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("code"), str)
+            for item in constants
+        )
+    ):
+        raise ContractError("contract constants must be a list of objects with name and code strings")
+    if data.get("header") is not None and not isinstance(data["header"], str):
+        raise ContractError("contract header must be a string")
     digest = fingerprint(data)
     if data.get("frozen") and data.get("digest") and data["digest"] != digest:
         raise ContractError(

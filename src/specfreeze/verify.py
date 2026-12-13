@@ -71,8 +71,10 @@ def load_frozen(path: Path) -> dict:
         return load_contract(target.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise ContractError(f"{target} is not valid JSON: {exc}") from exc
-    except KeyError as exc:
-        raise ContractError(f"{target} is missing the field {exc}") from exc
+    except (OSError, UnicodeError) as exc:
+        raise ContractError(f"cannot read contract {target}: {exc}") from exc
+    except ContractError as exc:
+        raise ContractError(f"{target}: {exc}") from exc
 
 
 def verify_source(source: str, contract: dict) -> VerifyResult:

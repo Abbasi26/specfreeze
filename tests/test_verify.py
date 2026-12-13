@@ -228,3 +228,38 @@ def test_verify_cli_unreadable_source_is_input_error(demo_run, tmp_path, capsys,
     assert "cannot read Python source" in captured.err
     assert "module.py" in captured.err
     assert "Traceback" not in captured.err
+
+
+@pytest.mark.parametrize(
+    ("updates", "expected"),
+    [
+        (None, "JSON object"),
+        ({"schema_version": {}}, "schema_version"),
+        ({"module": []}, "module must be a string"),
+        ({"functions": 1}, "functions must be a non-empty list"),
+        ({"functions": [None]}, "functions must be a non-empty list"),
+        ({"constants": {"LIMIT": 3}}, "constants must be a list"),
+        ({"header": [42]}, "header must be a string"),
+    ],
+)
+def test_cli_malformed_contract_explains_the_bad_field(demo_run, tmp_path, capsys, updates, expected):
+    contract = None if updates is None else _contract(demo_run) | updates
+    target = tmp_path / "contract.json"
+    target.write_text(json.dumps(contract), encoding="utf-8")
+
+    assert main(["verify", str(demo_run / "portion.py"), "--contract", str(tmp_path), "--json"]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert str(target) in output.err
+    assert expected in output.err
+    assert "Traceback" not in output.err
+
+
+def test_cli_invalid_contract_encoding_names_the_file(demo_run, tmp_path, capsys):
+    target = tmp_path / "contract.json"
+    target.write_bytes(b"\xff")
+
+    assert main(["verify", str(demo_run / "portion.py"), "--contract", str(target)]) == 2
+
+    assert f"cannot read contract {target}" in capsys.readouterr().err
