@@ -181,6 +181,7 @@ def test_verify_several_pairs(demo_run, tmp_path, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["ok"] is False
     assert [entry["ok"] for entry in data["results"]] == [True, False]
+    assert [entry["module_path"] for entry in data["results"]] == [str(demo_run / "portion.py"), str(bad)]
     assert data["results"][1]["problems"][0]["kind"] == "extra_public"
 
 
