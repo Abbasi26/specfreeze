@@ -192,14 +192,14 @@ def parse_pair(value: str) -> tuple[Path, Path]:
     return Path(module.strip()), Path(contract.strip())
 
 
-def render_json_many(results: list[VerifyResult]) -> str:
-    """One JSON document for several modules. Each entry has the single-module shape."""
+def render_json_many(results: list[tuple[str, VerifyResult]]) -> str:
+    """One JSON document for several modules, with each input path included."""
     document = {
         "tool": "specfreeze",
         "check": "verify",
         "schema": 1,
-        "ok": all(result.ok for result in results),
-        "results": [result.as_dict() for result in results],
+        "ok": all(result.ok for _, result in results),
+        "results": [{**result.as_dict(), "module_path": path} for path, result in results],
     }
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
 

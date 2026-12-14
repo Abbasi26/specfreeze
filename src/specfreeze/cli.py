@@ -238,7 +238,7 @@ def _cmd_verify(args) -> int:
         pairs = [parse_pair(value) for value in args.pair]
         results = [(str(module), verify_file(module, contract)) for module, contract in pairs]
         if args.json or args.format == "json":
-            sys.stdout.write(render_json_many([result for _, result in results]))
+            sys.stdout.write(render_json_many(results))
         elif args.format == "markdown":
             sys.stdout.write("\n".join(render_markdown(result, label) for label, result in results))
         else:
