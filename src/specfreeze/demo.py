@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from specfreeze.config import Settings
-from specfreeze.errors import PipelineError, ProviderError
+from specfreeze.errors import ProviderError
 from specfreeze.pipeline import run_all
 from specfreeze.provider import FakeProvider
 from specfreeze.resources import read_text
@@ -110,24 +110,10 @@ def run_demo(out: Path, *, apply: bool = True, quiet: bool = False) -> int:
     The directory is created if needed. A non-empty directory that is not a
     previous specfreeze run is refused, so a demo cannot clobber unrelated files.
     """
-    out = Path(out)
-    if out.exists() and any(out.iterdir()):
-        marker = out / "run.json"
-        if not marker.exists():
-            raise PipelineError(
-                f"{out} is not empty and is not a specfreeze run. "
-                "Choose another --out directory."
-            )
-        try:
-            data = json.loads(marker.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            raise PipelineError(f"{marker} is not valid JSON") from exc
-        if not isinstance(data, dict) or data.get("tool") != "specfreeze":
-            raise PipelineError(f"{out} is not a specfreeze run.")
+    run = RunStore.open(out, force=True)
     if not quiet:
         print(f"specfreeze demo writes only under {out}")
         print("Offline recorded provider. No network, no API key.")
-    run = RunStore.open(out, force=True)
     settings = Settings(
         base_url="",
         api_key="",

@@ -33,10 +33,14 @@ class RunStore:
                 raise PipelineError(
                     f"{root} is not empty and is not a specfreeze run. Choose another --out directory."
                 )
+            if not marker.is_file():
+                raise PipelineError(f"run marker is not a regular file: {marker}")
             try:
                 data = json.loads(marker.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
                 raise PipelineError(f"{marker} is not valid JSON") from exc
+            except (OSError, UnicodeError) as exc:
+                raise PipelineError(f"cannot read run marker {marker}: {exc}") from exc
             if not isinstance(data, dict) or data.get("tool") != "specfreeze":
                 raise PipelineError(f"{root} is not a specfreeze run. Choose another --out directory.")
         root.mkdir(parents=True, exist_ok=True)

@@ -101,3 +101,26 @@ def test_refuses_a_non_empty_foreign_directory(tmp_path):
     with pytest.raises(Exception, match="not a specfreeze run"):
         run_demo(foreign, quiet=True)
     assert (foreign / "notes.txt").read_text(encoding="utf-8") == "keep me"
+
+def test_cli_refuses_directory_as_run_marker(tmp_path, capsys):
+    out = tmp_path / "run"
+    marker = out / "run.json"
+    marker.mkdir(parents=True)
+    (marker / "note").write_bytes(b"keep me")
+
+    assert main(["demo", "--out", str(out), "--quiet"]) == 2
+    assert f"run marker is not a regular file: {marker}" in capsys.readouterr().err
+    assert list(out.iterdir()) == [marker]
+    assert (marker / "note").read_bytes() == b"keep me"
+
+
+def test_cli_refuses_invalid_utf8_run_marker(tmp_path, capsys):
+    out = tmp_path / "run"
+    out.mkdir()
+    marker = out / "run.json"
+    marker.write_bytes(b"\xff")
+
+    assert main(["demo", "--out", str(out), "--quiet"]) == 2
+    assert f"cannot read run marker {marker}" in capsys.readouterr().err
+    assert list(out.iterdir()) == [marker]
+    assert marker.read_bytes() == b"\xff"
