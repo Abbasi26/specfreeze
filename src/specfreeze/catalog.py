@@ -46,6 +46,17 @@ def _catalog_loader() -> type:
     return Loader
 
 
+def _integer_option(value: object, key: str, source: str) -> int:
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    raise CatalogError(f"{source}: {key} must be an integer")
+
+
 def parse_catalog(text: str, source: str = "<catalog>") -> Catalog:
     try:
         data = yaml.load(text, Loader=_catalog_loader())
@@ -53,7 +64,7 @@ def parse_catalog(text: str, source: str = "<catalog>") -> Catalog:
         raise CatalogError(f"{source}: invalid YAML ({exc})") from exc
     if not isinstance(data, dict):
         raise CatalogError(f"{source}: catalog must be a mapping")
-    if int(data.get("version") or 0) != 1:
+    if _integer_option(data.get("version", 0), "version", source) != 1:
         raise CatalogError(f"{source}: version must be 1")
     name = str(data.get("name") or "").strip()
     if not name:
@@ -66,7 +77,7 @@ def parse_catalog(text: str, source: str = "<catalog>") -> Catalog:
     for item in questions_raw:
         question = _question(item, source, seen)
         questions.append(question)
-    cap = int(data.get("max_per_function") or 100)
+    cap = _integer_option(data.get("max_per_function", 100), "max_per_function", source)
     if cap < 1 or cap > 100:
         raise CatalogError(f"{source}: max_per_function must be from 1 to 100")
     return Catalog(
