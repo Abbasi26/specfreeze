@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from specfreeze.cli import main
 
 
@@ -137,3 +139,25 @@ def test_followup_choice_collision_and_explicit_keys(tmp_path, capsys):
     )
     assert main(["catalog", "check", str(path)]) == 0
     assert "ok   " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("version", "cap", "field"),
+    [
+        ("1.5", "10", "version"),
+        ("1", "3.5", "max_per_function"),
+        ("1", "0", "max_per_function"),
+        ("1", "null", "max_per_function"),
+    ],
+)
+def test_catalog_check_rejects_non_integer_or_out_of_range_options(tmp_path, capsys, version, cap, field):
+    catalog = tmp_path / "options.yaml"
+    catalog.write_text(
+        f"version: {version}\nmax_per_function: {cap}\nname: t\nquestions:\n"
+        "  - id: q1\n    category: c\n    type: yes_no\n    ask: Is it?\n",
+        encoding="utf-8",
+    )
+    assert main(["catalog", "check", str(catalog), "--json"]) == 1
+    entry = json.loads(capsys.readouterr().out)["files"][0]
+    assert entry["ok"] is False
+    assert field in entry["error"]
