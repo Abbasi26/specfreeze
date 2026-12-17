@@ -53,14 +53,23 @@ def render_run(path: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        fields[key] = value
+    return fields
+
+
 def _read_object(path: Path, *, required: bool = False) -> dict | None:
     if not path.exists():
         if required:
             raise PipelineError(f"missing run marker: {path}")
         return None
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
+    except (OSError, ValueError) as exc:
         raise PipelineError(f"cannot read {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise PipelineError(f"{path} must contain a JSON object")
