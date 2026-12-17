@@ -129,3 +129,29 @@ def test_show_rejects_invalid_runs_without_creating_or_changing_them(tmp_path, c
     assert after == before
     if kind == "missing":
         assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "raw", "field"),
+    [
+        ("run.json", '{"tool":"other","tool":"specfreeze"}', "tool"),
+        ("report.json", '{"module":"first","module":"last"}', "module"),
+        (
+            "answers.json",
+            '{"answers":[{"key":"q1","confidence":0.1,"confidence":1,"answer":"yes"}]}',
+            "confidence",
+        ),
+    ],
+)
+def test_show_rejects_duplicate_artifact_fields(tmp_path, capsys, name, raw, field):
+    run = _run(tmp_path)
+    path = run / name
+    path.write_text(raw, encoding="utf-8")
+
+    assert main(["show", str(run)]) == 2
+
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert name in output.err
+    assert f"duplicate JSON field {field!r}" in output.err
+    assert path.read_text(encoding="utf-8") == raw
