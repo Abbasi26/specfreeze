@@ -1,8 +1,8 @@
 """Check any Python module against a frozen contract, without a model and without running it.
 
 This is the same static gate the repair loop uses, exposed for code that was
-edited by hand or by another tool. It parses the module; it never imports or
-executes it.
+edited by hand or by another tool. It checks that the module compiles; it never
+imports or executes it.
 """
 
 from __future__ import annotations
@@ -94,6 +94,13 @@ def verify_source(source: str, contract: dict) -> VerifyResult:
         tree = ast.parse(source)
     except SyntaxError as exc:
         result.problems.append(Problem("syntax", f"module does not parse: {exc}", exc.lineno))
+        return result
+
+    # Parsing alone omits compiler checks such as return/loop and nonlocal scope.
+    try:
+        compile(tree, "<module>", "exec", dont_inherit=True)
+    except SyntaxError as exc:
+        result.problems.append(Problem("syntax", f"module does not compile: {exc.msg}", exc.lineno))
         return result
 
     for line, message in module_signature_violation_details(source, signatures):
