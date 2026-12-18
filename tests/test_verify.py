@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -264,3 +266,35 @@ def test_cli_invalid_contract_encoding_names_the_file(demo_run, tmp_path, capsys
     assert main(["verify", str(demo_run / "portion.py"), "--contract", str(target)]) == 2
 
     assert f"cannot read contract {target}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("suffix", "message", "line_offset", "expected_status"),
+    [
+        ("return 1\n", "outside function", 1, 1),
+        ("break\n", "outside loop", 1, 1),
+        ("def _helper():\n    nonlocal missing\n", "no binding for nonlocal", 2, 1),
+        ('raise RuntimeError("never execute this module")\n', "", 0, 0),
+    ],
+)
+def test_cli_checks_compile_errors_without_executing_module(
+    demo_run, tmp_path, suffix, message, line_offset, expected_status,
+):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8").rstrip("\n") + "\n"
+    module = tmp_path / "edited.py"
+    module.write_text(source + suffix, encoding="utf-8")
+    run = subprocess.run(
+        [sys.executable, "-m", "specfreeze", "verify", str(module), "--contract", str(demo_run), "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == expected_status, run.stdout + run.stderr
+    report = json.loads(run.stdout)
+    assert report["ok"] is (expected_status == 0)
+    assert run.stderr == ""
+    if expected_status:
+        problem, = report["problems"]
+        assert problem["kind"] == "syntax"
+        assert message in problem["message"]
+        assert problem["line"] == source.count("\n") + line_offset
