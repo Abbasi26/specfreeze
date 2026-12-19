@@ -9,6 +9,7 @@ answer matches ``when_answer`` and, if set, when confidence is below
 from __future__ import annotations
 
 import re
+import stat
 from pathlib import Path
 
 import yaml
@@ -23,8 +24,20 @@ _YES = {"yes", "no"}
 
 
 def load_catalog(path: Path | str) -> Catalog:
-    text = Path(path).read_text(encoding="utf-8")
-    return parse_catalog(text, source=str(path))
+    target = Path(path)
+    try:
+        info = target.stat()
+    except OSError as exc:
+        raise CatalogError(f"{target}: cannot inspect catalog ({exc})") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise CatalogError(f"{target}: catalog must be a regular file")
+    try:
+        text = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CatalogError(f"{target}: cannot read catalog ({exc})") from exc
+    except UnicodeDecodeError as exc:
+        raise CatalogError(f"{target}: catalog is not valid UTF-8 ({exc})") from exc
+    return parse_catalog(text, source=str(target))
 
 
 def _catalog_loader() -> type:

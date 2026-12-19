@@ -161,3 +161,21 @@ def test_catalog_check_rejects_non_integer_or_out_of_range_options(tmp_path, cap
     entry = json.loads(capsys.readouterr().out)["files"][0]
     assert entry["ok"] is False
     assert field in entry["error"]
+
+
+@pytest.mark.parametrize(("kind", "diagnostic"), [
+    ("directory", "must be a regular file"),
+    ("invalid UTF-8", "not valid UTF-8"),
+    ("missing", "cannot inspect catalog"),
+])
+def test_unreadable_catalog_is_a_structured_finding(tmp_path, capsys, kind, diagnostic):
+    path = tmp_path / "input.yaml"
+    if kind == "directory":
+        path.mkdir()
+    elif kind == "invalid UTF-8":
+        path.write_bytes(b"version: 1\nname: \xff\n")
+
+    assert main(["catalog", "check", str(path), "--json"]) == 1
+    row, = json.loads(capsys.readouterr().out)["files"]
+    assert row["ok"] is False
+    assert diagnostic in row["error"]
