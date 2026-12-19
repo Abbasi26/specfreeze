@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 
 from specfreeze.errors import PipelineError
@@ -63,10 +64,16 @@ def _unique_fields(pairs: list[tuple[str, object]]) -> dict:
 
 
 def _read_object(path: Path, *, required: bool = False) -> dict | None:
-    if not path.exists():
+    try:
+        mode = path.stat().st_mode
+    except FileNotFoundError:
         if required:
             raise PipelineError(f"missing run marker: {path}")
         return None
+    except OSError as exc:
+        raise PipelineError(f"cannot inspect {path}: {exc}") from exc
+    if not stat.S_ISREG(mode):
+        raise PipelineError(f"{path} is not a regular file")
     try:
         value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_fields)
     except (OSError, ValueError) as exc:
