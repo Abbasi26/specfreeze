@@ -1,4 +1,6 @@
 import json
+import os
+from pathlib import Path
 
 import pytest
 
@@ -155,3 +157,31 @@ def test_show_rejects_duplicate_artifact_fields(tmp_path, capsys, name, raw, fie
     assert name in output.err
     assert f"duplicate JSON field {field!r}" in output.err
     assert path.read_text(encoding="utf-8") == raw
+
+
+@pytest.mark.parametrize("name", ["run.json", "report.json"])
+@pytest.mark.parametrize("kind", ["directory", "pipe"])
+def test_show_rejects_nonregular_artifact_before_reading(tmp_path, capsys, monkeypatch, name, kind):
+    run = _run(tmp_path)
+    path = run / name
+    path.unlink(missing_ok=True)
+    if kind == "directory":
+        path.mkdir()
+    elif hasattr(os, "mkfifo"):
+        os.mkfifo(path)
+    else:
+        pytest.skip("named pipes require POSIX")
+
+    original_read = Path.read_text
+
+    def checked_read(candidate, *args, **kwargs):
+        # Fail before a blocking read on the original code.
+        assert candidate != path
+        return original_read(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", checked_read)
+    assert main(["show", str(run)]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert name in output.err and "not a regular file" in output.err
+    assert path.exists()
