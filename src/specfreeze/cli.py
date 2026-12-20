@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
 
     show = sub.add_parser("show", parents=[shared], help="show a read-only summary of an existing run")
     show.add_argument("run_dir", type=Path, help="existing specfreeze run directory")
+    show.add_argument("--all-answers", action="store_true", help="list every low-confidence or unanswered item")
     show.set_defaults(func=_cmd_show)
 
     catalog = sub.add_parser("catalog", parents=[shared], help="check or print question catalogs")
@@ -263,7 +264,7 @@ def _cmd_verify(args) -> int:
 def _cmd_show(args) -> int:
     from specfreeze.show import render_run
 
-    sys.stdout.write(render_run(args.run_dir))
+    sys.stdout.write(render_run(args.run_dir, all_answers=args.all_answers))
     return 0
 
 

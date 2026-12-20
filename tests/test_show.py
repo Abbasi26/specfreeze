@@ -106,6 +106,12 @@ def test_show_limits_low_confidence_list(tmp_path, capsys):
     assert output.count("  - q") == 5
     assert "... and 2 more" in output
 
+    assert main(["show", str(run), "--all-answers"]) == 0
+    expanded = capsys.readouterr().out
+    assert expanded.count("  - q") == 7
+    assert "  - q6: confidence 0.1" in expanded
+    assert "... and" not in expanded
+
 
 @pytest.mark.parametrize("kind", ["missing", "file", "foreign", "bad-json", "bad-artifact", "bad-field"])
 def test_show_rejects_invalid_runs_without_creating_or_changing_them(tmp_path, capsys, kind):
