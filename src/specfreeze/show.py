@@ -12,7 +12,7 @@ _ARTIFACTS = ("contract.json", "answers.json", "fix.json", "report.json", "decom
 _LOW_LIMIT = 5
 
 
-def render_run(path: Path) -> str:
+def render_run(path: Path, *, all_answers: bool = False) -> str:
     """Load and render one run without creating or changing any artifact."""
     root = path.expanduser().resolve()
     if not root.exists():
@@ -45,11 +45,12 @@ def render_run(path: Path) -> str:
         lines.append("Low-confidence answers: not available")
     else:
         lines.append(f"Low-confidence answers: {len(uncertain)} (threshold {threshold:g})")
-        for key, confidence, unanswered in uncertain[:_LOW_LIMIT]:
+        visible = uncertain if all_answers else uncertain[:_LOW_LIMIT]
+        for key, confidence, unanswered in visible:
             detail = "unanswered" if unanswered else f"confidence {confidence:g}"
             lines.append(f"  - {key}: {detail}")
-        if len(uncertain) > _LOW_LIMIT:
-            lines.append(f"  ... and {len(uncertain) - _LOW_LIMIT} more")
+        if len(uncertain) > len(visible):
+            lines.append(f"  ... and {len(uncertain) - len(visible)} more")
     lines.extend(_repair_lines(repair, explicit_none))
     return "\n".join(lines) + "\n"
 
