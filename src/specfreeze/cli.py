@@ -43,7 +43,9 @@ def main(argv: list[str] | None = None) -> int:
 
     spec = sub.add_parser("spec", parents=[shared], help="distill answers and freeze the interface contract")
     _add_out(spec)
-    spec.add_argument("--threshold", type=float, default=0.6, help="confidence below this is low (default 0.6)")
+    spec.add_argument(
+        "--threshold", type=_confidence_threshold, default=0.6, help="confidence below this is low (default 0.6)"
+    )
     spec.set_defaults(func=_cmd_spec)
 
     build = sub.add_parser("build", parents=[shared], help="generate code against the frozen contract")
@@ -55,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     _add_out(fix)
     fix.add_argument("--test-cmd", help="test command, split without a shell (default: pytest)")
     fix.add_argument("--rounds", type=int, default=4, help="repair rounds (default 4)")
-    fix.add_argument("--threshold", type=float, default=0.6)
+    fix.add_argument("--threshold", type=_confidence_threshold, default=0.6)
     fix.add_argument("--apply", action="store_true", help="replace the module with an accepted repair")
     fix.add_argument("--write", type=Path, help="with --apply, also copy the module to this path")
     fix.set_defaults(func=_cmd_fix)
@@ -135,9 +137,21 @@ def _add_out(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--force", action="store_true", help="redo this stage even if artifacts exist")
 
 
+def _confidence_threshold(raw: str) -> float:
+    try:
+        value = float(raw)
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 1:
+        raise argparse.ArgumentTypeError("expected a confidence threshold between 0 and 1")
+    return value
+
+
 def _add_ask_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--rounds", type=int, default=2, help="follow-up rounds after the base catalog (default 2)")
-    parser.add_argument("--threshold", type=float, default=0.6, help="confidence below this is uncertain (default 0.6)")
+    parser.add_argument(
+        "--threshold", type=_confidence_threshold, default=0.6, help="confidence below this is uncertain (default 0.6)"
+    )
     parser.add_argument("--max-questions", type=int, default=100, help="cap, at most 100 (default 100)")
     parser.add_argument(
         "--model-followups",
