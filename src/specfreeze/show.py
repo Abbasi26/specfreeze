@@ -107,6 +107,8 @@ def _answer_summary(answers: dict | None, report: dict | None):
     count = _optional_count(answers, "question_count")
     if count is None:
         count = len(rows)
+    elif count != len(rows):
+        raise PipelineError("answers.json question_count does not match the number of answer rows")
     uncertain = []
     for row in rows:
         if not isinstance(row, dict):

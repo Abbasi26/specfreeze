@@ -191,3 +191,20 @@ def test_show_rejects_nonregular_artifact_before_reading(tmp_path, capsys, monke
     assert not output.out
     assert name in output.err and "not a regular file" in output.err
     assert path.exists()
+
+
+@pytest.mark.parametrize("count", [0, 10])
+def test_show_rejects_answer_count_mismatch(tmp_path, capsys, count):
+    run = _run(tmp_path)
+    payload = {
+        "question_count": count,
+        "answers": [{"key": "q1", "answer": "yes", "confidence": 1}],
+    }
+    path = run / "answers.json"
+    _write_json(path, payload)
+    before = path.read_bytes()
+    assert main(["show", str(run)]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "question_count does not match" in output.err
+    assert path.read_bytes() == before
