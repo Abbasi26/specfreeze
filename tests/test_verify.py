@@ -298,3 +298,43 @@ def test_cli_checks_compile_errors_without_executing_module(
         assert problem["kind"] == "syntax"
         assert message in problem["message"]
         assert problem["line"] == source.count("\n") + line_offset
+
+
+@pytest.mark.parametrize("suffix", [
+    "format_shares = None", "format_shares: object = None", "format_shares += 1",
+    "format_shares, _other = None, 1", "[_other, *format_shares] = [1, 2]",
+    "del format_shares", "import math as format_shares",
+    "from math import ceil as format_shares", "class format_shares: pass",
+])
+def test_direct_function_rebinding_fails_cli(demo_run, tmp_path, capsys, suffix):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8").rstrip("\n") + "\n"
+    edited = tmp_path / "edited.py"
+    edited.write_text(source + suffix + "\n", encoding="utf-8")
+    assert main(["verify", str(edited), "--contract", str(demo_run), "--json"]) == 1
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["ok"] is False and captured.err == ""
+    assert any(p["kind"] == "signature" and p["line"] == source.count("\n") + 1
+               and "rebound or deleted" in p["message"] for p in result["problems"])
+
+
+def test_local_name_shadowing_and_bare_annotation_are_not_rebindings(demo_run):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    source += "\nformat_shares: object\ndef _helper():\n    format_shares = None\n    return format_shares\n"
+    assert verify_source(source, _contract(demo_run)).ok
+
+
+def test_extra_binding_before_definition_is_also_contract_drift(demo_run):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    prefix, sep, body = source.partition("def format_shares(")
+    assert sep
+    result = verify_source(prefix + "format_shares = None\n" + sep + body, _contract(demo_run))
+    assert any(p.kind == "signature" and p.line == prefix.count("\n") + 1 and "rebound or deleted" in p.message
+               for p in result.problems)
+
+
+def test_duplicate_frozen_definition_still_fails(demo_run):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    result = verify_source(source + "\ndef format_shares(shares: list[int]) -> str:\n    return ''\n",
+                           _contract(demo_run))
+    assert any(p.kind == "signature" and "defined 2 times" in p.message for p in result.problems)
