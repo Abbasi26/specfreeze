@@ -338,3 +338,42 @@ def test_duplicate_frozen_definition_still_fails(demo_run):
     result = verify_source(source + "\ndef format_shares(shares: list[int]) -> str:\n    return ''\n",
                            _contract(demo_run))
     assert any(p.kind == "signature" and "defined 2 times" in p.message for p in result.problems)
+
+
+@pytest.mark.parametrize("suffix", [
+    "del SEPARATOR",
+    "del (SEPARATOR, _other)",
+    "import math as SEPARATOR",
+    "from math import ceil as SEPARATOR",
+    "SEPARATOR, _other = ';', 1",
+    "[_other, *SEPARATOR] = [1, 2]",
+    "SEPARATOR += ';'",
+    "class SEPARATOR: pass",
+    "def SEPARATOR(): pass",
+    "async def SEPARATOR(): pass",
+])
+def test_direct_constant_rebinding_fails_cli(demo_run, tmp_path, capsys, suffix):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8").rstrip("\n") + "\n"
+    edited = tmp_path / "edited.py"
+    edited.write_text(source + suffix + "\n", encoding="utf-8")
+    assert main(["verify", str(edited), "--contract", str(demo_run), "--json"]) == 1
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert result["ok"] is False and captured.err == ""
+    assert any(p["kind"] == "constant" and p["line"] == source.count("\n") + 1
+               and "rebound or deleted" in p["message"] for p in result["problems"])
+
+
+def test_constant_local_shadowing_and_bare_annotation_are_not_rebindings(demo_run):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    source += "\nSEPARATOR: str\ndef _helper():\n    SEPARATOR = ';'\n    return SEPARATOR\n"
+    assert verify_source(source, _contract(demo_run)).ok
+
+
+def test_constant_extra_binding_before_assignment_fails(demo_run):
+    source = (demo_run / "portion.py").read_text(encoding="utf-8")
+    prefix, sep, body = source.partition('SEPARATOR = ", "')
+    assert sep
+    result = verify_source(prefix + "import math as SEPARATOR\n" + sep + body, _contract(demo_run))
+    assert any(p.kind == "constant" and p.line == prefix.count("\n") + 1
+               and "rebound or deleted" in p.message for p in result.problems)

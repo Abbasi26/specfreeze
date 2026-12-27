@@ -226,23 +226,29 @@ def _constant_changes(tree: ast.Module, contract: dict) -> list[Problem]:
     problems = []
     seen: dict[str, list[int]] = {}
     for node in tree.body:
-        targets = []
+        # Only a plain assignment with the frozen value is a valid binding.
+        # Other direct bindings (including unpacking, imports and deletion) may
+        # replace or remove the object despite a correct earlier assignment.
+        plain_targets = []
         value = None
         if isinstance(node, ast.Assign):
-            targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            plain_targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
             value = node.value
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            targets = [node.target.id]
-            value = node.value
-        elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
-            targets = [node.target.id]
-        for name in targets:
+            if node.value is not None:
+                plain_targets = [node.target.id]
+                value = node.value
+        bound_names = _direct_bound_names(node)
+        for name in dict.fromkeys(bound_names):
             if name not in frozen:
                 continue
-            seen.setdefault(name, []).append(node.lineno)
-            if value is None:
-                problems.append(Problem("constant", f"frozen constant `{name}` is modified in place", node.lineno))
-            elif ast.dump(value) != frozen[name]:
+            if bound_names.count(name) != plain_targets.count(name) or value is None:
+                problems.append(Problem(
+                    "constant", f"frozen constant `{name}` is rebound or deleted at module level", node.lineno,
+                ))
+                continue
+            seen.setdefault(name, []).extend([node.lineno] * plain_targets.count(name))
+            if ast.dump(value) != frozen[name]:
                 problems.append(
                     Problem("constant", f"frozen constant `{name}` has a different value than the contract", node.lineno)
                 )
@@ -265,6 +271,23 @@ def _target_names(target: ast.expr) -> list[str]:
     return []
 
 
+def _direct_bound_names(node: ast.stmt) -> list[str]:
+    """Explicit direct module bindings/deletions, excluding bare annotations."""
+    if isinstance(node, (ast.Assign, ast.Delete)):
+        return [name for target in node.targets for name in _target_names(target)]
+    if isinstance(node, ast.AugAssign) or (
+        isinstance(node, ast.AnnAssign) and node.value is not None
+    ):
+        return _target_names(node.target)
+    if isinstance(node, ast.Import):
+        return [alias.asname or alias.name.split(".")[0] for alias in node.names]
+    if isinstance(node, ast.ImportFrom):
+        return [alias.asname or alias.name for alias in node.names]
+    if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+        return [node.name]
+    return []
+
+
 def _direct_function_rebindings(tree: ast.Module, signatures: dict[str, str]) -> list[Problem]:
     """Reject explicit module-level bindings outside the one frozen definition.
 
@@ -273,20 +296,10 @@ def _direct_function_rebindings(tree: ast.Module, signatures: dict[str, str]) ->
     """
     problems = []
     for node in tree.body:
-        names = []
-        if isinstance(node, (ast.Assign, ast.Delete)):
-            names = [name for target in node.targets for name in _target_names(target)]
-        elif isinstance(node, ast.AugAssign) or (
-            isinstance(node, ast.AnnAssign) and node.value is not None
-        ):
-            names = _target_names(node.target)
-        elif isinstance(node, ast.Import):
-            names = [alias.asname or alias.name.split(".")[0] for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            names = [alias.asname or alias.name for alias in node.names]
-        elif isinstance(node, ast.ClassDef):
-            names = [node.name]
-        for name in dict.fromkeys(names):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # Signature/definition counts are handled by the signature check.
+            continue
+        for name in dict.fromkeys(_direct_bound_names(node)):
             if name in signatures:
                 problems.append(Problem(
                     "signature", f"frozen function `{name}` is rebound or deleted at module level", node.lineno,
