@@ -105,6 +105,7 @@ def verify_source(source: str, contract: dict) -> VerifyResult:
 
     for line, message in module_signature_violation_details(source, signatures):
         result.problems.append(Problem("signature", message, line))
+    result.problems.extend(_direct_function_rebindings(tree, signatures))
     for message in missing_constants(source, constants):
         result.problems.append(Problem("constant", message))
     result.problems.extend(_constant_changes(tree, contract))
@@ -250,4 +251,44 @@ def _constant_changes(tree: ast.Module, contract: dict) -> list[Problem]:
             problems.append(
                 Problem("constant", f"frozen constant `{name}` is assigned {len(lines)} times", lines[-1])
             )
+    return problems
+
+
+def _target_names(target: ast.expr) -> list[str]:
+    """Names bound by a direct assignment, including unpacking targets."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for item in target.elts for name in _target_names(item)]
+    if isinstance(target, ast.Starred):
+        return _target_names(target.value)
+    return []
+
+
+def _direct_function_rebindings(tree: ast.Module, signatures: dict[str, str]) -> list[Problem]:
+    """Reject explicit module-level bindings outside the one frozen definition.
+
+    This is not a dynamic data-flow or decorator analysis: nested scopes and
+    conditional/indirect writes are outside this direct-statement check.
+    """
+    problems = []
+    for node in tree.body:
+        names = []
+        if isinstance(node, (ast.Assign, ast.Delete)):
+            names = [name for target in node.targets for name in _target_names(target)]
+        elif isinstance(node, ast.AugAssign) or (
+            isinstance(node, ast.AnnAssign) and node.value is not None
+        ):
+            names = _target_names(node.target)
+        elif isinstance(node, ast.Import):
+            names = [alias.asname or alias.name.split(".")[0] for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [alias.asname or alias.name for alias in node.names]
+        elif isinstance(node, ast.ClassDef):
+            names = [node.name]
+        for name in dict.fromkeys(names):
+            if name in signatures:
+                problems.append(Problem(
+                    "signature", f"frozen function `{name}` is rebound or deleted at module level", node.lineno,
+                ))
     return problems
