@@ -158,10 +158,19 @@ def _repair_lines(repair: dict | None, explicit_none: bool) -> list[str]:
         raise PipelineError("repair green and applied fields must be booleans")
     if not isinstance(accepted, list) or not isinstance(rejected, list):
         raise PipelineError("repair accepted and rejected fields must be lists")
+    initial = _test_counts(repair.get("initial"), "initial")
+    final = _test_counts(repair.get("final"), "final")
+    final_result = repair["final"]
+    # Match TestResult.green when the recorded exit code is available. Old
+    # summaries may omit returncode, but a green result still needs passing tests.
+    clean_counts = final_result["passed"] > 0 and not (final_result["failed"] or final_result["errors"])
+    if (green and not clean_counts) or ("returncode" in final_result and
+                                        green != (clean_counts and final_result["returncode"] == 0)):
+        raise PipelineError("repair green contradicts final test results")
     disposition = "applied" if applied else "preview only" if accepted else "not applied"
     lines = [f"Repair: {'green' if green else 'failed'}, {disposition}"]
-    lines.append(f"Initial tests: {_test_counts(repair.get('initial'), 'initial')}")
-    lines.append(f"Final tests: {_test_counts(repair.get('final'), 'final')}")
+    lines.append(f"Initial tests: {initial}")
+    lines.append(f"Final tests: {final}")
     lines.append(f"Accepted: {len(accepted)}; rejected: {len(rejected)}")
     return lines
 
@@ -175,4 +184,7 @@ def _test_counts(result, label: str) -> str:
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise PipelineError(f"repair {label}.{key} must be a non-negative integer")
         values.append(value)
+    if "returncode" in result and (isinstance(result["returncode"], bool) or
+                                    not isinstance(result["returncode"], int)):
+        raise PipelineError(f"repair {label}.returncode must be an integer")
     return f"{values[0]} passed, {values[1]} failed, {values[2]} errors"
