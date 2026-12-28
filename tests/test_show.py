@@ -208,3 +208,38 @@ def test_show_rejects_answer_count_mismatch(tmp_path, capsys, count):
     assert output.out == ""
     assert "question_count does not match" in output.err
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("artifact", ["fix.json", "report.json"])
+@pytest.mark.parametrize(("green", "final"), [
+    (True, {"passed": 3, "failed": 1, "errors": 0, "returncode": 1}),
+    (True, {"passed": 3, "failed": 0, "errors": 1}),
+    (True, {"passed": 0, "failed": 0, "errors": 0, "returncode": 0}),
+    (True, {"passed": 3, "failed": 0, "errors": 0, "returncode": 2}),
+    (False, {"passed": 3, "failed": 0, "errors": 0, "returncode": 0}),
+    (True, {"passed": 3, "failed": 0, "errors": 0, "returncode": False}),
+])
+def test_show_rejects_inconsistent_repair_status(tmp_path, capsys, artifact, green, final):
+    run = _run(tmp_path)
+    repair = {"initial": {"passed": 2, "failed": 1, "errors": 0}, "final": final,
+              "green": green, "accepted": [], "rejected": [], "applied": False}
+    path = run / artifact
+    _write_json(path, repair if artifact == "fix.json" else {"fix": repair})
+    before = path.read_bytes()
+    assert main(["show", str(run)]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "repair green contradicts final test results" in output.err or "returncode must be an integer" in output.err
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("returncode", [None, 1, -9])
+def test_show_allows_failed_repair_with_clean_counts_and_unconfirmed_exit(tmp_path, capsys, returncode):
+    run = _run(tmp_path)
+    final = {"passed": 3, "failed": 0, "errors": 0}
+    if returncode is not None:
+        final["returncode"] = returncode
+    _write_json(run / "fix.json", {"initial": final, "final": final, "green": False,
+                                   "accepted": [], "rejected": [], "applied": False})
+    assert main(["show", str(run)]) == 0
+    assert "Repair: failed, not applied" in capsys.readouterr().out
