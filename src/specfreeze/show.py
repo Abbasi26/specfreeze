@@ -29,8 +29,8 @@ def render_run(path: Path, *, all_answers: bool = False) -> str:
     report = artifacts["report.json"]
     decomposition = artifacts["decomposition.json"]
 
-    module = _first_text((contract, "module"), (report, "module"), (decomposition, "module"))
-    digest = _first_text((contract, "digest"), (report, "digest"))
+    module = _consistent_text((contract, "module"), (report, "module"), (decomposition, "module"), (answers, "module"))
+    digest = _consistent_text((contract, "digest"), (report, "digest"))
     question_count, uncertain, threshold = _answer_summary(answers, report)
     repair, explicit_none = _repair_source(artifacts["fix.json"], report)
 
@@ -84,15 +84,18 @@ def _read_object(path: Path, *, required: bool = False) -> dict | None:
     return value
 
 
-def _first_text(*sources: tuple[dict | None, str]) -> str | None:
+def _consistent_text(*sources: tuple[dict | None, str]) -> str | None:
+    found = None
     for artifact, key in sources:
         if artifact is None or key not in artifact or artifact[key] is None:
             continue
         value = artifact[key]
         if not isinstance(value, str):
             raise PipelineError(f"{key} must be a string")
-        return value
-    return None
+        if found is not None and value != found:
+            raise PipelineError(f"{key} differs between run artifacts")
+        found = value
+    return found
 
 
 def _answer_summary(answers: dict | None, report: dict | None):
@@ -109,6 +112,9 @@ def _answer_summary(answers: dict | None, report: dict | None):
         count = len(rows)
     elif count != len(rows):
         raise PipelineError("answers.json question_count does not match the number of answer rows")
+    reported_count = _optional_count(report, "questions")
+    if reported_count is not None and reported_count != count:
+        raise PipelineError("questions count differs between run artifacts")
     uncertain = []
     for row in rows:
         if not isinstance(row, dict):

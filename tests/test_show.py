@@ -243,3 +243,23 @@ def test_show_allows_failed_repair_with_clean_counts_and_unconfirmed_exit(tmp_pa
                                    "accepted": [], "rejected": [], "applied": False})
     assert main(["show", str(run)]) == 0
     assert "Repair: failed, not applied" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("artifact", "payload", "field"), [
+    ("report.json", {"digest": "other"}, "digest"),
+    ("report.json", {"module": "other"}, "module"),
+    ("decomposition.json", {"module": "other"}, "module"),
+    ("answers.json", {"module": "other", "answers": []}, "module"),
+    ("report.json", {"questions": 9}, "questions count"),
+])
+def test_show_rejects_mixed_run_artifacts(tmp_path, capsys, artifact, payload, field):
+    run = _run(tmp_path)
+    _write_json(run / "contract.json", {"module": "sample", "digest": "abc"})
+    _write_json(run / "answers.json", {"module": "sample", "answers": [], "question_count": 0})
+    _write_json(run / artifact, payload)
+    before = {p.name: p.read_bytes() for p in run.iterdir()}
+    assert main(["show", str(run)]) == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert f"{field} differs between run artifacts" in output.err
+    assert {p.name: p.read_bytes() for p in run.iterdir()} == before
